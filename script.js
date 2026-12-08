@@ -40,6 +40,31 @@ const guestMemories={
  photo:{title:'一起拍照',text:'我们一致通过了关于在留言区抽取一人，赠送这对眷侣两台 5090 表示祝贺的决议！都看到这里了，快去留言吧！（开玩笑的，有祝福就好。）'}
 };
 document.querySelectorAll('[data-guest-memory]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.guestMemory;const m=guestMemories[key];$('guestDetailTitle').textContent=m.title;$('guestDetailText').textContent=m.text;$('guestDetailBackground').style.backgroundImage=`url('images/${memories[key].image}')`;$('guestDetail').dataset.theme=key;go('guestDetail')}));
-$('saveAddition').addEventListener('click',()=>{const t=$('additionText').value.trim();if(t)localStorage.setItem('jianghu_addition_draft',t);go('letter')});$('additionText').value=localStorage.getItem('jianghu_addition_draft')||'';function getMessages(){try{return JSON.parse(localStorage.getItem('jianghu_demo_messages')||'[]')}catch{return []}}function renderMessages(){const box=$('messageList');box.replaceChildren();const messages=getMessages();if(!messages.length){const p=document.createElement('p');p.textContent='还没有留言，来写下第一句祝福吧。';box.append(p)}for(const m of messages.slice().reverse()){const div=document.createElement('div');div.className='message';const strong=document.createElement('strong');strong.textContent=m.name;const p=document.createElement('p');p.textContent=m.text;const small=document.createElement('small');small.textContent=m.time;div.append(strong,p,small);box.append(div)}}$('submitMessage').addEventListener('click',()=>{const name=$('visitorName').value.trim(),text=$('visitorMessage').value.trim();if(!name||!text){alert('请填写名字和祝福哦～');return}const messages=getMessages();messages.push({name,text,time:new Date().toLocaleString('zh-CN')});localStorage.setItem('jianghu_demo_messages',JSON.stringify(messages));$('visitorMessage').value='';renderMessages()});go('cover');
+$('saveAddition').addEventListener('click',()=>{const t=$('additionText').value.trim();if(t)localStorage.setItem('jianghu_addition_draft',t);go('letter')});$('additionText').value=localStorage.getItem('jianghu_addition_draft')||'';const MESSAGE_API = 'https://jbwsweycodynvpjnlopq.supabase.co/functions/v1/submit-message';
+async function renderMessages(){
+ const box=$('messageList');box.replaceChildren();
+ const notice=document.createElement('p');notice.textContent='正在加载江湖来信……';box.append(notice);
+ try{
+  const response=await fetch(MESSAGE_API,{method:'GET',headers:{'Accept':'application/json'},cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'读取失败');
+  const messages=Array.isArray(data.messages)?data.messages:[];box.replaceChildren();
+  if(!messages.length){const p=document.createElement('p');p.textContent='还没有留言，来写下第一句祝福吧。';box.append(p);return}
+  for(const m of messages){const div=document.createElement('div');div.className='message';const strong=document.createElement('strong');strong.textContent=m.name;const p=document.createElement('p');p.textContent=m.message;const small=document.createElement('small');small.textContent=new Date(m.created_at).toLocaleString('zh-CN');div.append(strong,p,small);box.append(div)}
+ }catch(err){box.replaceChildren();const p=document.createElement('p');p.textContent='留言暂时无法加载，请稍后再试。';box.append(p);console.error(err)}
+}
+$('submitMessage').addEventListener('click',async()=>{
+ const name=$('visitorName').value.trim(),message=$('visitorMessage').value.trim(),button=$('submitMessage');
+ if(!name||!message){alert('请填写名字和祝福哦～');return}
+ if(name.length>30||message.length>1000){alert('名字或留言太长啦～');return}
+ button.disabled=true;button.textContent='正在送出祝福……';
+ try{
+  const response=await fetch(MESSAGE_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,message})});
+  const result=await response.json();if(!response.ok||!result.success)throw new Error(result.error||'提交失败');
+  $('visitorMessage').value='';await renderMessages();alert('祝福已经送达江湖留言簿！');
+ }catch(err){console.error(err);alert('留言未能送达，请稍后再试。')}
+ finally{button.disabled=false;button.textContent='留下祝福'}
+});
+go('cover');
 
 const weddingDialog=document.getElementById('weddingDialog');document.getElementById('openWedding').addEventListener('click',()=>weddingDialog.showModal());document.getElementById('closeWedding').addEventListener('click',()=>weddingDialog.close());weddingDialog.addEventListener('click',e=>{if(e.target===weddingDialog)weddingDialog.close()});
